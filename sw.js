@@ -25,7 +25,7 @@
    ============================================================ */
 
 const CACHE_PREFIXO = 'pwr-';
-const CACHE_VERSION = CACHE_PREFIXO + 'v26.10';
+const CACHE_VERSION = CACHE_PREFIXO + 'v27.3';
 const CORE_ASSETS = [
   './',
   './index.html',
