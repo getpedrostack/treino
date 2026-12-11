@@ -8524,6 +8524,20 @@
   .em-st { margin-left: auto; font-size: 12px; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; }
   .em-agora, .em-and, .em-rpe { color: var(--gold-bright); }
   .em-ok { color: var(--ok); }
+  /* v27.4 (bloco 15): repetições por série no cartão recolhido; ficam acima da área de toque do cabeçalho */
+  .em-reps { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; position: relative; z-index: 2; }
+  .em-rep {
+    position: relative; min-width: 34px; height: 30px; padding: 0 8px;
+    font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums;
+    color: var(--text-2); background: linear-gradient(180deg, var(--bg-elev) 0%, var(--bg-card) 100%);
+    border: 1px solid var(--border); border-radius: var(--r-ctl); cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(var(--neon-rgb), 0.12); -webkit-tap-highlight-color: transparent;
+    transition: box-shadow var(--dur-ui) ease, transform 0.08s ease;
+  }
+  .em-rep::after { content: ''; position: absolute; inset: -7px -3px; }   /* alvo de toque de 44 px sem afastar os números */
+  .em-rep:active { transform: scale(0.94); box-shadow: 0 0 0 1px rgba(var(--neon-rgb), 0.5), 0 0 16px rgba(var(--neon-rgb), 0.38); }
+  .em-rep.acima { color: var(--ok); border-color: rgba(126,224,160,0.55); }
+  .em-rep.abaixo { color: var(--danger-soft); border-color: rgba(224,133,115,0.5); }
 
   /* corpo: aberto mostra tudo; recolhido mostra só a linha */
   .ex-detalhe { margin-top: 10px; }
@@ -9932,9 +9946,14 @@
 // ============================================================
 // Número da versão publicada. Aparece em Ajustes (GYM), com o histórico de
 // alterações. Mudou o app? Mude aqui e o CACHE_VERSION do sw.js.
-const PWR_BUILD = '2026-12-08.1';
+const PWR_BUILD = '2026-12-11.1';
 // Histórico de alterações (o mais novo primeiro). Aparece em Versão.
 const PWR_CHANGELOG = [
+  { v: '2026-12-11.1 · v27.4 (corrigir as repetições de um exercício fechado em dois toques)', itens: [
+    'Cartão recolhido (concluído ou em andamento): mostra as repetições de cada série. Tocar num número abre o cartão já com o seletor daquela série; o segundo toque escolhe o valor. Antes eram três toques (abrir o cartão, tocar no chip, escolher)',
+    'Os números seguem as cores dos chips: verde acima do alvo, vermelho abaixo. Exercícios sem alvo em repetições (distância, tempo) e o HYROX ficam como estavam',
+    'Nada mudou na regra de treino, progressão, planejador ou TRT'
+  ] },
   { v: '2026-12-08.1 · v27.3 (prontidão recolhe sozinha; o espaço do aviso que saiu diz o que saiu; tempo máximo do encaixe em Ajustes; zerar devolve registro, gráfico e recorde do dia; carga da próxima sessão pela força estimada; antecipar o deload; prontidão × RPE; calibração do HYROX; semanas futuras no planejador)', itens: [
     'Prontidão: no toque que completa nível, sono e dor muscular, ela recolhe sozinha numa linha e o 1º exercício aparece sem rolar. Só o nível respondido, ou com a pergunta "Onde pesa?" aberta, ela segue aberta; reaberta com "alterar", fica aberta até "recolher"',
     'Topo do dia: quando um aviso sai ao marcar a série, o espaço que ele deixa (guardado para a lista não pular sob o dedo) diz o que saiu, em vez de ficar vazio',
@@ -13430,6 +13449,37 @@ document.addEventListener('click', function (e) {
   if (abrir) exAnimarAbertura(card);
   else exFecharGavetas(id, card);   // v27.1: senão o redesenho seguinte reabria o cartão sozinho
   EX_ABERTO_ANT[id] = abrir;
+});
+// v27.4 (bloco 15): número de uma série no cartão recolhido → abre o cartão no lugar e já mostra o
+// seletor daquela série. Mesmo caminho do toque no cabeçalho, para o cartão continuar aberto depois.
+document.addEventListener('click', function (e) {
+  const b = e.target && e.target.closest ? e.target.closest('[data-em-rep-ex]') : null;
+  if (!b) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();   // o ouvinte das reps (mais abaixo) fecharia na hora o seletor como "toque fora"
+  const card = b.closest('.exercise');
+  if (!card) return;
+  const id = b.dataset.emRepEx, i = parseInt(b.dataset.emRepI, 10) || 0;
+  if (card.classList.contains('compacto')) {
+    UI_PAINEIS['ex:' + id] = { v: true, feito: card.classList.contains('est-feito') };
+    card.classList.remove('compacto');
+    const t = card.querySelector('[data-ex-toggle]'); if (t) t.setAttribute('aria-expanded', 'true');
+    const m = card.querySelector('.ex-meta'); if (m) m.setAttribute('aria-hidden', 'true');
+    exAnimarAbertura(card);
+    EX_ABERTO_ANT[id] = true;
+  }
+  const chip = card.querySelector('.rep-chip[data-rep-ex="' + id + '"][data-rep-i="' + i + '"]');
+  const cont = card.querySelector('.ex-reps[data-reps-for="' + id + '"]');
+  const ja = cont && cont.querySelector('.reps-seletor');
+  if (!(ja && ja.dataset.repI === String(i))) abrirSeletorReps(id, i, chip);   // não fecha se já estava aberto na mesma série
+  const sel = cont && cont.querySelector('.reps-seletor');
+  if (!sel) return;
+  const alvo = sel.querySelector('.reps-op.sel') || sel.querySelector('.reps-op');
+  try {
+    const r = sel.getBoundingClientRect(), h = window.innerHeight || document.documentElement.clientHeight;
+    if (r.bottom > h - 16 || r.top < 0) sel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } catch (err) {}
+  if (alvo) { try { alvo.focus({ preventScroll: true }); } catch (err) { alvo.focus(); } }
 });
 
 // ---- INTERFACE DO PLANEJADOR (v26) ----
@@ -18055,7 +18105,27 @@ function exMetaHtml(ex, info, load, nome) {
     else if (info.estado === 'rpe') st = '<span class="em-st em-rpe">Falta o RPE real</span>';
     else st = '<span class="em-st em-ok"><span aria-hidden="true">✓ </span>Concluído</span>';
   }
-  return '<span class="em-info">' + partes.join('<span class="em-sep" aria-hidden="true"> · </span>') + '</span>' + st;
+  return '<span class="em-info">' + partes.join('<span class="em-sep" aria-hidden="true"> · </span>') + '</span>' + st + exMetaRepsHtml(ex, info);
+}
+// v27.4 (bloco 15): as repetições de cada série no cartão recolhido. Um toque num número abre o
+// cartão já com o seletor daquela série; o segundo toque escolhe o valor. Antes eram três toques
+// (abrir o cartão, tocar no chip, escolher). Só com séries feitas e alvo em repetições; HYROX fica de fora.
+function exMetaRepsHtml(ex, info) {
+  try {
+    if (info.estado === 'futuro' || !info.feitas) return '';
+    if (ehHyroxEx(hxAchaEx(ex.id))) return '';
+    const alvo = alvoReps(info.presc && info.presc.reps);
+    if (!alvo) return '';
+    const feitas = getRepsArr(STATE.week, STATE.day, ex.id);
+    if (!feitas.length) return '';
+    return '<span class="em-reps" role="group" aria-label="Repetições por série">'
+      + feitas.map(function (v, i) {
+          const est = v > alvo.max ? ' acima' : (v < alvo.min ? ' abaixo' : '');
+          return '<button type="button" class="em-rep' + est + '" data-em-rep-ex="' + ex.id + '" data-em-rep-i="' + i + '"'
+            + ' aria-label="Série ' + (i + 1) + ': ' + v + ' repetições. Tocar para corrigir.">' + v + '</button>';
+        }).join('')
+      + '</span>';
+  } catch (e) { return ''; }
 }
 function exAnimarAbertura(card) {
   // v27.2 (bloco 11): o recálculo forçado (offsetWidth) só quando a entrada ainda está em curso e precisa
